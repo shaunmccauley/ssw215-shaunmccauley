@@ -500,9 +500,8 @@ document.getElementById('entries-list').addEventListener('click', async (event) 
   }
 
   if (actionButton.dataset.action === 'edit') {
-    if (pendingReviews.delete(entry.id)) {
-      renderEntries();
-    }
+    pendingReviews.delete(entry.id);
+    renderEntries();
     fillFormForEdit(entry);
     return;
   }
