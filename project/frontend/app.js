@@ -1,5 +1,6 @@
 let entries = [];
 const pendingReviewIds = new Set();
+const pendingReviews = new Map();
 
 async function loadEntries() {
   try {
@@ -75,15 +76,64 @@ function createAiSummary(review) {
   return aiSummary;
 }
 
+function createAiPreview(review) {
+  const preview = createAiSummary(review);
+  const previewNote = document.createElement('p');
+  previewNote.className = 'ai-preview-note';
+  previewNote.textContent = 'Preview. Not saved yet.';
+
+  const previewActions = document.createElement('div');
+  previewActions.className = 'ai-preview-actions';
+  const saveButton = document.createElement('button');
+  saveButton.className = 'button button-primary';
+  saveButton.type = 'button';
+  saveButton.dataset.action = 'save-review';
+  saveButton.textContent = 'Save review';
+  const discardButton = document.createElement('button');
+  discardButton.className = 'button button-secondary';
+  discardButton.type = 'button';
+  discardButton.dataset.action = 'discard-review';
+  discardButton.textContent = 'Discard';
+  previewActions.append(saveButton, discardButton);
+
+  preview.append(previewNote, previewActions);
+  return preview;
+}
+
+function showCardError(card, message) {
+  let cardError = card.querySelector('.card-error');
+  if (!cardError) {
+    cardError = document.createElement('p');
+    cardError.className = 'card-error';
+    cardError.setAttribute('aria-live', 'polite');
+    card.append(cardError);
+  }
+  cardError.textContent = message;
+}
+
+function clearCardError(card) {
+  const cardError = card.querySelector('.card-error');
+  if (cardError) {
+    cardError.remove();
+  }
+}
+
 function createCard(entry) {
   const card = document.createElement('article');
-  const reviewPending = pendingReviewIds.has(entry.id);
+  const reviewLoading = pendingReviewIds.has(entry.id);
+  const reviewPreview = pendingReviews.has(entry.id);
   const hasApproach = Boolean(entry.approach && entry.approach.trim());
   card.className = 'card';
   card.dataset.id = String(entry.id);
   card.dataset.result = entry.result;
   card.dataset.difficulty = entry.difficulty;
-  card.dataset.aiState = reviewPending ? 'loading' : entry.ai_review ? 'done' : 'none';
+  card.dataset.aiState = reviewLoading
+    ? 'loading'
+    : reviewPreview
+      ? 'preview'
+      : entry.ai_review
+        ? 'done'
+        : 'none';
 
   const cardHeader = document.createElement('div');
   cardHeader.className = 'card-header';
@@ -147,7 +197,9 @@ function createCard(entry) {
     card.append(copyBlock);
   });
 
-  if (entry.ai_review) {
+  if (reviewPreview) {
+    card.append(createAiPreview(pendingReviews.get(entry.id)));
+  } else if (entry.ai_review) {
     card.append(createAiSummary(entry.ai_review));
   } else {
     const aiEmpty = document.createElement('p');
@@ -177,8 +229,12 @@ function createCard(entry) {
   aiButton.className = 'button button-primary';
   aiButton.type = 'button';
   aiButton.dataset.action = 'ai';
-  aiButton.textContent = reviewPending ? 'Analyzing…' : entry.ai_review ? 'Re-run review' : 'Send to AI';
-  aiButton.disabled = reviewPending || !hasApproach;
+  aiButton.textContent = reviewLoading
+    ? 'AI is thinking...'
+    : entry.ai_review
+      ? 'Re-run review'
+      : 'Send to AI';
+  aiButton.disabled = reviewLoading || reviewPreview || !hasApproach;
   cardActions.append(editButton, deleteButton, aiButton);
   cardFooter.append(cardActions);
 
@@ -377,28 +433,54 @@ function fillFormForEdit(entry) {
 
 document.getElementById('cancel-edit').addEventListener('click', resetFormToAddMode);
 
-function requestAiReview(entry) {
-  const reviewRequest = fetch(`/api/entries/${entry.id}/review`, {
-    method: 'POST'
-  }).then(async (response) => {
-    let body = {};
-    try {
-      body = await response.json();
-    } catch (error) {
-      body = {};
-    }
+async function requestAiReview(entry) {
+  let response;
+  try {
+    response = await fetch(`/api/entries/${entry.id}/review`, {
+      method: 'POST'
+    });
+  } catch (error) {
+    throw new Error("Couldn't reach the server. Check that Flask is running.");
+  }
 
-    if (!response.ok) {
-      throw new Error(body.error || 'Unable to request AI review.');
-    }
-    return body;
-  });
+  let body = {};
+  try {
+    body = await response.json();
+  } catch (error) {
+    body = {};
+  }
 
-  const minimumDelay = new Promise((resolve) => {
-    window.setTimeout(resolve, 1500);
-  });
+  if (response.status !== 200) {
+    throw new Error(body.error || 'Unable to request AI review.');
+  }
+  return body;
+}
 
-  return Promise.all([reviewRequest, minimumDelay]).then(([updatedEntry]) => updatedEntry);
+async function saveReview(id, review) {
+  let response;
+  try {
+    response = await fetch(`/api/entries/${id}/review`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(review)
+    });
+  } catch (error) {
+    throw new Error("Couldn't reach the server. Check that Flask is running.");
+  }
+
+  let body = {};
+  try {
+    body = await response.json();
+  } catch (error) {
+    body = {};
+  }
+
+  if (response.status !== 200) {
+    throw new Error(body.error || 'Unable to save AI review.');
+  }
+  return body;
 }
 
 document.getElementById('entries-list').addEventListener('click', async (event) => {
@@ -418,40 +500,98 @@ document.getElementById('entries-list').addEventListener('click', async (event) 
   }
 
   if (actionButton.dataset.action === 'edit') {
+    if (pendingReviews.delete(entry.id)) {
+      renderEntries();
+    }
     fillFormForEdit(entry);
     return;
   }
 
   if (actionButton.dataset.action === 'ai') {
-    if (pendingReviewIds.has(entry.id) || !entry.approach || entry.approach.trim() === '') {
+    if (
+      pendingReviewIds.has(entry.id)
+      || pendingReviews.has(entry.id)
+      || !entry.approach
+      || entry.approach.trim() === ''
+    ) {
       return;
     }
 
     pendingReviewIds.add(entry.id);
     card.dataset.aiState = 'loading';
     actionButton.disabled = true;
-    actionButton.textContent = 'Analyzing…';
+    actionButton.textContent = 'AI is thinking...';
+    clearCardError(card);
 
     try {
-      const updatedEntry = await requestAiReview(entry);
+      const review = await requestAiReview(entry);
       pendingReviewIds.delete(entry.id);
       const entryIndex = entries.findIndex((item) => String(item.id) === String(entry.id));
       if (entryIndex === -1) {
         return;
       }
 
-      entries[entryIndex] = updatedEntry;
+      pendingReviews.set(entry.id, review);
       renderEntries();
     } catch (error) {
       pendingReviewIds.delete(entry.id);
       if (entries.includes(entry)) {
         card.dataset.aiState = entry.ai_review ? 'done' : 'none';
-        actionButton.disabled = false;
+        actionButton.disabled = !entry.approach || entry.approach.trim() === '';
         actionButton.textContent = entry.ai_review ? 'Re-run review' : 'Send to AI';
+        showCardError(
+          card,
+          error instanceof Error
+            ? error.message
+            : 'Unable to request AI review.'
+        );
       }
-      document.getElementById('form-error').textContent =
-        error instanceof Error ? error.message : 'Unable to request AI review.';
     }
+    return;
+  }
+
+  if (actionButton.dataset.action === 'save-review') {
+    const review = pendingReviews.get(entry.id);
+    if (!review) {
+      return;
+    }
+
+    const previewActions = card.querySelectorAll(
+      '[data-action="save-review"], [data-action="discard-review"]'
+    );
+    previewActions.forEach((button) => {
+      button.disabled = true;
+    });
+    clearCardError(card);
+
+    try {
+      const updatedEntry = await saveReview(entry.id, review);
+      const entryIndex = entries.findIndex((item) => String(item.id) === String(entry.id));
+      pendingReviews.delete(entry.id);
+      if (entryIndex === -1) {
+        renderEntries();
+        return;
+      }
+
+      entries[entryIndex] = updatedEntry;
+      renderEntries();
+    } catch (error) {
+      if (entries.includes(entry)) {
+        previewActions.forEach((button) => {
+          button.disabled = false;
+        });
+        showCardError(
+          card,
+          error instanceof Error ? error.message : 'Unable to save AI review.'
+        );
+      }
+    }
+    return;
+  }
+
+  if (actionButton.dataset.action === 'discard-review') {
+    pendingReviews.delete(entry.id);
+    renderEntries();
     return;
   }
 
@@ -477,6 +617,8 @@ document.getElementById('entries-list').addEventListener('click', async (event) 
 
       if (response.status === 204 || response.status === 404) {
         entries = entries.filter((item) => String(item.id) !== String(entry.id));
+        pendingReviews.delete(entry.id);
+        pendingReviewIds.delete(entry.id);
         if (reflectionForm.dataset.editId === String(entry.id)) {
           resetFormToAddMode();
         }
