@@ -182,7 +182,7 @@ Backend
 - [x] PUT returns 200 with the updated entry, keeps id, created_at, and ai_review, and returns 404 for a missing id and 400 for an invalid body.
 - [x] DELETE returns 204 for an existing id and 404 for a missing id.
 - [x] GET /api/entries/999 returns 404 as JSON.
-- [ ] POST review returns 200 with a four-field review and leaves the database row unchanged, 400 for an entry with empty approach, and 404 for a missing id.
+- [x] POST review returns 200 with a four-field review and leaves the database row unchanged, 400 for an entry with empty approach, and 404 for a missing id.
 - [x] A forced server error returns {"error": "Internal server error."} with 500 and no stack trace in the response.
 - [x] Phase 1: changes survive a Ctrl+C and restart through data.json.
 - [x] Phase 2: changes survive a Ctrl+C and restart through the SQLite database.
@@ -190,21 +190,21 @@ Backend
 - [x] Phase 2: seed.py is safe to run twice (the second run seeds nothing).
 - [x] SPRINT2.md has the API table, schema table, run and test steps, AI usage log, and persistence reflection.
 Sprint 3: Backend
-- [ ] .env.example at the repo root contains only OPENAI_API_KEY= and is tracked. git check-ignore confirms .env and backend/.env are ignored.
-- [ ] requirements.txt is UTF-8, pins Flask, openai, python-dotenv, and pydantic, and installs in a fresh venv.
-- [ ] ReviewDTO rejects missing, extra, empty, whitespace-only, and over-500-character fields.
-- [ ] POST review returns 200 with four fields for an entry with approach text.
-- [ ] Missing key returns 503, bad key 502, offline 502, and max_completion_tokens=5 returns 502, each as {"error": "..."} with no key or stack trace in the body.
-- [ ] PUT review returns 200 and the review survives a Ctrl+C and restart. It returns 400 for missing, extra, empty, or over-500 fields and 404 for a missing id.
-- [ ] Only services/ai_service.py imports openai. build_canned_review no longer exists.
-- [ ] A search for "sk-" over tracked files finds nothing, and git ls-files shows only .env.example among env files.
+- [x] .env.example at the repo root contains only OPENAI_API_KEY= and is tracked. git check-ignore confirms .env and backend/.env are ignored.
+- [x] requirements.txt is UTF-8, pins Flask, openai, python-dotenv, and pydantic, and installs in a fresh venv.
+- [x] ReviewDTO rejects missing, extra, empty, whitespace-only, and over-500-character fields.
+- [x] POST review returns 200 with four fields for an entry with approach text.
+- [x] Missing key returns 503, bad key 502, offline 502, and max_completion_tokens=5 returns 502, each as {"error": "..."} with no key or stack trace in the body.
+- [x] PUT review returns 200 and the review survives a Ctrl+C and restart. It returns 400 for missing, extra, empty, or over-500 fields and 404 for a missing id.
+- [x] Only services/ai_service.py imports openai. build_canned_review no longer exists.
+- [x] A search for "sk-" over tracked files finds nothing, and git ls-files shows only .env.example among env files.
 Sprint 3: Frontend
-- [ ] DevTools Network shows exactly one POST per Send to AI click.
-- [ ] Save review persists across a page refresh. Discard sends no request and restores the previous card state.
-- [ ] An AI error shows on the card, the button is re-enabled, and entries is unchanged. With Flask stopped, the card shows the unreachable message.
-- [ ] AI text containing `<b>test</b>` displays as plain text.
-- [ ] SPRINT3.md has the recap, the exact SYSTEM_PROMPT, the ReviewDTO field table, run and test steps, the AI usage log, and the reflection.
-- [ ] Deleting or editing an entry while its preview is showing leaves no stale preview, and double-clicking Save review sends one PUT.
+- [x] DevTools Network shows exactly one POST per Send to AI click.
+- [x] Save review persists across a page refresh. Discard sends no request and restores the previous card state.
+- [x] An AI error shows on the card, the button is re-enabled, and entries is unchanged. With Flask stopped, the card shows the unreachable message.
+- [x] AI text containing `<b>test</b>` displays as plain text.
+- [x] SPRINT3.md has the recap, the exact SYSTEM_PROMPT, the ReviewDTO field table, run and test steps, the AI usage log, and the reflection.
+- [x] Deleting or editing an entry while its preview is showing leaves no stale preview, and double-clicking Save review sends one PUT.
 ## 5. Audit Protocol
 - Inspect the generated code line by line with git diff --staged before committing.
 - Sprint 1 commit order (already done): SPEC.md, mock_data.json, index.html, style.css, then app.js in pieces (load and render, form validation, edit and delete, fake AI), one commit each.
