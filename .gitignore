@@ -6,3 +6,4 @@ venv/
 .venv/
 .env
 backend/data.json
+.pytest_cache/
