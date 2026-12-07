@@ -2,10 +2,21 @@ import os
 import json
 import sqlite3
 from datetime import datetime, timezone
+from pathlib import Path
 
+from dotenv import load_dotenv
 from flask import Flask, jsonify, request, send_from_directory
+from pydantic import ValidationError
 from werkzeug.exceptions import HTTPException
 
+from schemas.review import ReviewDTO
+from services.ai_service import AIServiceError, generate_review
+
+
+BACKEND_PATH = Path(__file__).resolve().parent
+REPO_ROOT = BACKEND_PATH.parent.parent
+load_dotenv(REPO_ROOT / ".env")
+load_dotenv(BACKEND_PATH / ".env")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FRONTEND_DIR = os.path.join(BASE_DIR, "..", "frontend")
@@ -97,8 +108,27 @@ def review_entry(entry_id):
     if not isinstance(approach, str) or not approach.strip():
         return jsonify({"error": "Add approach text to enable AI review."}), 400
 
-    review = build_canned_review(entry)
-    return jsonify(save_review(entry_id, review)), 200
+    try:
+        review = generate_review(entry)
+    except AIServiceError as exc:
+        return jsonify({"error": exc.message}), exc.status_code
+    return jsonify(review), 200
+
+
+@app.put("/api/entries/<int:entry_id>/review")
+def save_entry_review(entry_id):
+    if get_entry(entry_id) is None:
+        return jsonify({"error": "Entry not found."}), 404
+
+    try:
+        review = ReviewDTO.model_validate(request.get_json(silent=True) or {})
+    except ValidationError:
+        return jsonify({"error": "Invalid review"}), 400
+
+    entry = save_review(entry_id, review.model_dump())
+    if entry is None:
+        return jsonify({"error": "Entry not found."}), 404
+    return jsonify(entry), 200
 
 
 def now_iso():
@@ -162,28 +192,6 @@ def validate_entry(payload):
             cleaned[field] = value.strip()
 
     return cleaned, errors
-
-
-def build_canned_review(entry):
-    problem_name = entry.get("problem_name", "")
-    return {
-        "key_concept": (
-            f"The central pattern in {problem_name} is to break the problem "
-            "into smaller, testable decisions."
-        ),
-        "knowledge_gap": (
-            "Connect the chosen data structure to the operation that must stay "
-            "efficient."
-        ),
-        "takeaway": (
-            "State the invariant before coding, then use it to guide each "
-            "implementation step."
-        ),
-        "area_for_review": (
-            "Time complexity, edge cases, and the tradeoffs of alternative "
-            "approaches."
-        ),
-    }
 
 
 def get_db():
