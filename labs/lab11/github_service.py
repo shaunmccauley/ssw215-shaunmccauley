@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-README_LIMIT = 4000
+README_LIMIT = 400000
 
 
 class GitHubRepositoryError(Exception):
