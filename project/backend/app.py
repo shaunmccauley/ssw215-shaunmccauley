@@ -33,7 +33,27 @@ EDITABLE_FIELDS = (
     "struggles",
 )
 
+
+def get_db():
+    connection = sqlite3.connect(DB_FILE)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def init_db():
+    with open(SCHEMA_FILE, "r", encoding="utf-8") as schema_file:
+        schema = schema_file.read()
+
+    connection = get_db()
+    try:
+        connection.executescript(schema)
+        connection.commit()
+    finally:
+        connection.close()
+
+
 app = Flask(__name__, static_folder=FRONTEND_DIR, static_url_path="")
+init_db()
 
 
 @app.errorhandler(Exception)
@@ -194,24 +214,6 @@ def validate_entry(payload):
     return cleaned, errors
 
 
-def get_db():
-    connection = sqlite3.connect(DB_FILE)
-    connection.row_factory = sqlite3.Row
-    return connection
-
-
-def init_db():
-    with open(SCHEMA_FILE, "r", encoding="utf-8") as schema_file:
-        schema = schema_file.read()
-
-    connection = get_db()
-    try:
-        connection.executescript(schema)
-        connection.commit()
-    finally:
-        connection.close()
-
-
 def _row_to_entry(row):
     entry = dict(row)
     entry["ai_review"] = json.loads(row["ai_review"]) if row["ai_review"] else None
@@ -347,5 +349,4 @@ def save_review(entry_id, review):
 
 
 if __name__ == "__main__":
-    init_db()
-    app.run(host="localhost", port=5000, debug=False)
+    app.run(host="localhost", port=5000)
