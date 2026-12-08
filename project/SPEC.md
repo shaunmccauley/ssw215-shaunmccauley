@@ -39,7 +39,7 @@ Backend: Repo Layout
 - venv/, __pycache__/, the database file, and every .env file MUST NOT be committed.
 Backend: Structure 
 - backend/app.py is the single Flask entry point. It MUST run with host="localhost", port=5000, and MUST NOT use debug=True.Under Waitress (Phase 3) the host and port come from the waitress-serve command line, and app.run is used only by py app.py.
-- Application code may import only the Python standard library, Flask, openai, python-dotenv, and pydantic, and MUST NOT import waitress. Test files may also import pytest, unittest.mock, and httpx. Phase 2 uses the built-in sqlite3 module with raw SQL.
+- Application code may import only the Python standard library, Flask, openai, python-dotenv, and pydantic, and MUST NOT import waitress. Test files may also import pytest, unittest.mock. Phase 2 uses the built-in sqlite3 module with raw SQL.
 - Route handlers MUST NOT read files or run SQL directly. They MUST call only these storage functions: get_all_entries(), get_entry(entry_id), create_entry(data), update_entry(entry_id, data), delete_entry(entry_id), save_review(entry_id, review), plus generate_review(entry) from services/ai_service.py.
 - Validation MUST live in one function, validate_entry(payload), that returns (cleaned, errors). build_canned_review MUST be deleted. The review MUST be generated in one function, generate_review(entry), in services/ai_service.py. Review payloads on PUT /api/entries/`<id>`/review MUST be validated only by ReviewDTO.model_validate.
 - Each route MUST be a separate function using method decorators (@app.get, @app.post, @app.put, @app.delete) on /api/... paths built from the resource noun "entries".
