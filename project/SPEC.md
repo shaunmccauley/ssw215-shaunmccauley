@@ -8,7 +8,7 @@
 - "Send to AI" MUST make exactly one LLM request per click, made only by generate_review(entry) in backend/services/ai_service.py. This is the Rule of Ones: one single-turn structured interaction, with no chat history, tools, streaming, or loops.
 - The generated review is a preview. Nothing is written to the database until the user clicks "Save review", which calls a separate non-AI endpoint.
 - The OpenAI API key MUST be read with os.getenv("OPENAI_API_KEY") after python-dotenv loads a gitignored .env file. It MUST NOT appear in the frontend, the repo, logs, API responses, SPRINT3.md, or Copilot prompts. .env.example (repo root) lists the variable name only.
-- Non-Goals: no login or multiple users; no hosting, running, or judging code; no study plans, leaderboards, or social features; no ORM; no endpoints beyond Section 3; no pagination, search, or filtering; no deployment; no packages beyond Flask, openai, python-dotenv, and pydantic; no chat, multi-turn AI, streaming, tool calls, or agents; no second LLM call anywhere; no pytest or CI in Sprint 3.
+- Non-Goals: no login or multiple users; no hosting, running, or judging code; no study plans, leaderboards, or social features; no ORM; no endpoints beyond Section 3; no pagination, search, or filtering; no deployment other than the Phase 3 Render service in Section 6; no runtime packages beyond Flask, openai, python-dotenv, pydantic, and waitress; no chat, multi-turn AI, streaming, tool calls, or agents; no second LLM call anywhere; pytest and CI only as described in Section 6.
 ## 2. Invariants & Negative Constraints
 Frontend 
 - The frontend MUST consist of ./frontend/index.html, ./frontend/style.css, and ./frontend/app.js. ./frontend/mock_data.json MUST NOT exist after Sprint 2.
@@ -34,12 +34,12 @@ Frontend
 - Review text from the server MUST be inserted with textContent. Save review and Discard MUST be handled by the existing event delegation using data-action="save-review" and data-action="discard-review".
 - An AI error MUST show the server's "error" text in a card-level message element on that card, never alert(), and MUST NOT change the entries array.
 Backend: Repo Layout
-- The repo MUST contain /backend (app.py, schema.sql, seed.py, seed_data.json, requirements.txt, services/ai_service.py, schemas/review.py, and an empty __init__.py in services/ and schemas/), /frontend (index.html, style.css, app.js), .env.example at the repo root, .gitignore, SPEC.md, SPRINT1.md, SPRINT2.md, and SPRINT3.md.
-- requirements.txt MUST list exactly Flask, openai, python-dotenv, and pydantic, each pinned with ==. It MUST be UTF-8 encoded. .gitignore MUST ignore __pycache__/, .pytest_cache/,venv/, .venv/, .env, *.db, and backend/data.json. .env.example MUST be committed and MUST contain only the line OPENAI_API_KEY=.
+- The repo MUST contain /backend (app.py, schema.sql, seed.py, seed_data.json, requirements.txt, services/ai_service.py, schemas/review.py, and an empty __init__.py in services/ and schemas/), /frontend (index.html, style.css, app.js), .env.example at the repo root, .gitignore, SPEC.md, SPRINT1.md, SPRINT2.md, and SPRINT3.md. Phase 3 adds backend/conftest.py (empty), backend/tests/, and .github/workflows/ci.yml at the repo root.
+- requirements.txt MUST list exactly Flask, openai, python-dotenv, pydantic, and waitress, each pinned with ==. pytest MUST NOT be listed. .gitignore MUST ignore __pycache__/, .pytest_cache/,venv/, .venv/, .env, *.db, and backend/data.json. .env.example MUST be committed and MUST contain only the line OPENAI_API_KEY=.
 - venv/, __pycache__/, the database file, and every .env file MUST NOT be committed.
 Backend: Structure 
-- backend/app.py is the single Flask entry point. It MUST run with host="localhost", port=5000, and MUST NOT use debug=True.
-- Only the Python standard library, Flask, openai, python-dotenv, and pydantic may be imported. Only services/ai_service.py may import openai. Route handlers MUST NOT import openai. Phase 2 uses the built-in sqlite3 module with raw SQL.
+- backend/app.py is the single Flask entry point. It MUST run with host="localhost", port=5000, and MUST NOT use debug=True.Under Waitress (Phase 3) the host and port come from the waitress-serve command line, and app.run is used only by py app.py.
+- Application code may import only the Python standard library, Flask, openai, python-dotenv, and pydantic, and MUST NOT import waitress. Test files may also import pytest, unittest.mock, and httpx. Phase 2 uses the built-in sqlite3 module with raw SQL.
 - Route handlers MUST NOT read files or run SQL directly. They MUST call only these storage functions: get_all_entries(), get_entry(entry_id), create_entry(data), update_entry(entry_id, data), delete_entry(entry_id), save_review(entry_id, review), plus generate_review(entry) from services/ai_service.py.
 - Validation MUST live in one function, validate_entry(payload), that returns (cleaned, errors). build_canned_review MUST be deleted. The review MUST be generated in one function, generate_review(entry), in services/ai_service.py. Review payloads on PUT /api/entries/`<id>`/review MUST be validated only by ReviewDTO.model_validate.
 - Each route MUST be a separate function using method decorators (@app.get, @app.post, @app.put, @app.delete) on /api/... paths built from the resource noun "entries".
@@ -76,7 +76,7 @@ Backend: Peristence
 - Phase 2 SQL MUST use ? placeholders. Building SQL with f-strings or string concatenation MUST NOT happen.
 - Phase 2 connections MUST be closed after each operation, and writes MUST be committed.
 - Phase 2 seed.py MUST keep the seed ids, MUST do nothing if the table already has rows, and MUST NOT be run automatically by app.py.
-- Records MUST survive stopping the server with Ctrl+C and restarting it.
+- Records MUST survive stopping the server with Ctrl+C and restarting it. This applies locally. On the Render free tier, SQLite is lost on redeploy, restart, and idle spin-down (see Section 6).
 ## 3. UI Content & Interface Contract
 - The page MUST use semantic landmarks: one `<header>`, one `<main>`, one `<footer>`, and each content group inside its own `<section>` with a heading.
 - There MUST be exactly one `<h1>`, and heading levels MUST NOT skip (h1 then h2 then h3).
@@ -160,7 +160,7 @@ Frontend
 - [x] Delete asks for confirmation. Cancelling keeps the card. Confirming removes it and updates the stats.
 - [x] Deleting every entry shows the empty-list message and "—" in the stats, with no NaN.
 - [x] Send to AI is disabled for the entry with an empty approach.
-- [ ] Send to AI disables the button and shows "AI is thinking..." until the response arrives, then shows a preview with four fields plus Save review and Discard. Double-clicking sends one request.
+- [x] Send to AI disables the button and shows "AI is thinking..." until the response arrives, then shows a preview with four fields plus Save review and Discard. Double-clicking sends one request.
 - [x] Entering `<b>test</b>` or `<script>` in any text field displays it as plain text, including after a page refresh.
 - [x] No horizontal scrollbar at 375px width. Two columns at 768px and wider, one column below.
 - [x] Hover, focus ring, active, and disabled states are all visibly different on buttons.
@@ -215,3 +215,15 @@ Sprint 3: Frontend
 - Before submitting, confirm the repo URL is accessible to the instructional team.
 - Never paste the API key into Copilot, chats, commits, or SPRINT3.md. Before submitting, confirm git ls-files shows only .env.example among env files and that a search for "sk-" over tracked files finds nothing.
 - Test every failure path in the Sprint 3 checklist before checking the item off.
+## 6. Verification and Deployment (Phase 3, bonus)
+Verification
+- V1 - ReviewDTO MUST accept a field of exactly 500 characters and MUST reject a field of 501 characters, an empty or whitespace-only field, and an extra field. This MUST be provable without a network request.
+- V2 - generate_review MUST construct the OpenAI client with timeout=20.0 and max_retries=0, MUST return exactly the four ReviewDTO fields, MUST raise AIServiceError with status 503 (without constructing a client) when OPENAI_API_KEY is missing, and MUST raise AIServiceError with status 502 and a fixed message for a provider timeout and for a refusal. This MUST be provable with a patched client, no network, and no key.
+- V3 - POST /api/entries/`<id>`/review MUST return the review without calling save_review, MUST return 400 without calling generate_review when the approach is empty, and MUST return {"error": "..."} with 502 when generate_review raises AIServiceError. This MUST be provable with patched functions and Flask's test client.
+- Each rule above MUST have a test that fails when the behaviour it names is removed. Tests MUST patch every external call, MUST run offline, and MUST cost $0.00.
+- CI MUST run pytest from backend/ on every push and pull request to main, using only what is committed. pytest MUST NOT be listed in requirements.txt.
+Deployment
+- D1 - The live app MUST be served over HTTPS by Waitress on Render, started from backend/ with waitress-serve --port=$PORT app:app. Application code MUST NOT import waitress.
+- D2 - init_db() MUST run at module level in app.py, not inside if __name__ == "__main__":. seed.py MUST be run by Render's Start Command and MUST NOT be run by app.py.
+- D3 - OPENAI_API_KEY and PYTHON_VERSION MUST be set as Render environment variables. No key MAY appear in the repository.
+- D4 - On the Render free tier SQLite is lost on redeploy, restart, and idle spin-down. This is accepted, the Start Command re-seeds the table, and SPRINT3.md MUST document it. A production fix is a managed PostgreSQL database.
